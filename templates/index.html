@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Creator Duplicate checker</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=26">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=27">
 </head>
 <body>
   <main>
@@ -31,6 +31,7 @@
         <div class="unique-actions">
           <button type="button" id="copy-all">Copy all</button>
           <button type="button" id="copy-urls">Copy URLs</button>
+          <button type="button" id="export-file">Export file</button>
         </div>
         <table id="url-table">
           <thead>
@@ -50,6 +51,6 @@
       </div>
     </section>
   </main>
-  <script src="{{ url_for('static', filename='app.js') }}?v=26"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=27"></script>
 </body>
 </html>
