@@ -168,12 +168,6 @@ async function send(body, isFile) {
   }
 }
 
-function roleLabel(role) {
-  if (role === "assistant manager") return "Assistant manager";
-  if (role === "agent") return "Agent";
-  return role;
-}
-
 async function loadPeople() {
   person.disabled = true;
   button.disabled = true;
@@ -184,7 +178,7 @@ async function loadPeople() {
     for (const row of data.people || []) {
       const option = document.createElement("option");
       option.value = String(row.id);
-      option.textContent = roleLabel(row.role) ? `${row.name} — ${roleLabel(row.role)}` : row.name;
+      option.textContent = row.name;
       person.append(option);
     }
     if (!person.options.length || person.options.length === 1) {

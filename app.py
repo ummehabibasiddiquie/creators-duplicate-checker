@@ -581,6 +581,7 @@ def list_staff():
                   AND LOWER(TRIM(r.role_name)) IN ('agent', 'assistant manager')
                   AND u.user_name IS NOT NULL
                   AND TRIM(u.user_name) <> ''
+                  AND LOWER(TRIM(u.user_name)) NOT IN ('a', 'b')
                 ORDER BY u.user_name
                 """
             )
@@ -590,7 +591,7 @@ def list_staff():
     people = []
     for row in rows:
         name = re.sub(r"\s+", " ", str(row["user_name"])).strip()
-        if not name:
+        if not name or name.casefold() in {"a", "b"}:
             continue
         people.append({"id": int(row["user_id"]), "name": name, "role": row["role_name"] or ""})
     return people
