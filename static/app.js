@@ -1,4 +1,5 @@
 const form = document.querySelector("#check-form");
+const person = document.querySelector("#person");
 const text = document.querySelector("#check-text");
 const button = document.querySelector("#check-button");
 const result = document.querySelector("#result");
@@ -56,7 +57,9 @@ function renderPage() {
     handle.textContent = creatorName(row);
     const url = document.createElement("td");
     url.textContent = profileUrl(row);
-    item.append(handle, url);
+    const addedBy = document.createElement("td");
+    addedBy.textContent = row.agent_name || "";
+    item.append(handle, url, addedBy);
     rows.append(item);
   }
   pager.hidden = reportRows.length <= PAGE_SIZE;
@@ -109,7 +112,7 @@ function uniqueLines(kind) {
     const name = creatorName(row);
     const url = profileUrl(row);
     if (kind === "urls") return url;
-    return `${name}\t${url}`;
+    return `${name}\t${url}\t${row.agent_name || ""}`;
   }).filter(Boolean);
 }
 
@@ -165,9 +168,43 @@ async function send(body, isFile) {
   }
 }
 
+function roleLabel(role) {
+  if (role === "assistant manager") return "Assistant manager";
+  if (role === "agent") return "Agent";
+  return role;
+}
+
+async function loadPeople() {
+  person.disabled = true;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/people");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The name list could not be loaded.");
+    for (const row of data.people || []) {
+      const option = document.createElement("option");
+      option.value = String(row.id);
+      option.textContent = roleLabel(row.role) ? `${row.name} — ${roleLabel(row.role)}` : row.name;
+      person.append(option);
+    }
+    if (!person.options.length || person.options.length === 1) {
+      throw new Error("No active agents or assistant managers were found.");
+    }
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    person.disabled = false;
+    button.disabled = false;
+  }
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  send({ text: text.value }, false);
+  if (!person.value) {
+    showError("Select your name.");
+    return;
+  }
+  send({ text: text.value, person_id: Number(person.value) }, false);
 });
 
 text.addEventListener("keydown", (event) => {
@@ -194,3 +231,5 @@ pageNext.addEventListener("click", () => {
   page += 1;
   renderPage();
 });
+
+loadPeople();

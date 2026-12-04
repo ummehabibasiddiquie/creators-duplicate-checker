@@ -4,13 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Creator Duplicate checker</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=24">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=25">
 </head>
 <body>
   <main>
     <h1>Creator Duplicate checker</h1>
     <p class="lead">Paste handles, @names, or profile links. One on each line.</p>
     <form id="check-form">
+      <label>
+        Your name
+        <select id="person" required>
+          <option value="">Select your name</option>
+        </select>
+      </label>
       <label>
         List
         <textarea id="check-text" rows="8" spellcheck="false" placeholder="@name&#10;https://www.instagram.com/name/&#10;anothername"></textarea>
@@ -31,6 +37,7 @@
             <tr>
               <th>Creator Handle</th>
               <th>Creator Profile URL</th>
+              <th>Added by</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -43,6 +50,6 @@
       </div>
     </section>
   </main>
-  <script src="{{ url_for('static', filename='app.js') }}?v=24"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=25"></script>
 </body>
 </html>

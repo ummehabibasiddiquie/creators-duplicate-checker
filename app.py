@@ -265,7 +265,7 @@ def require_login():
         return None
     if request.path == "/api/me":
         return None
-    if request.path in {"/api/login", "/api/setup", "/api/check-one", "/api/check-list", "/api/template.xlsx"}:
+    if request.path in {"/api/login", "/api/setup", "/api/check-one", "/api/check-list", "/api/people", "/api/template.xlsx"}:
         return None
     if not accounts_ready():
         return jsonify(error="Choose the admin and agent passwords first."), 403
@@ -494,6 +494,117 @@ load_env_file()
 if os.environ.get("SECRET_KEY"):
     app.secret_key = os.environ["SECRET_KEY"]
 USE_MYSQL = bool(os.environ.get("MYSQL_HOST") and os.environ.get("MYSQL_USER") and os.environ.get("MYSQL_DATABASE"))
+HRMS_ENV_CANDIDATES = (Path("/root/tfshrms/hrms-backend/.env"),)
+
+
+def read_env_file(path):
+    values = {}
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def hrms_db_settings():
+    if os.environ.get("HRMS_MYSQL_HOST") and os.environ.get("HRMS_MYSQL_USER") and os.environ.get("HRMS_MYSQL_DATABASE"):
+        return {
+            "host": os.environ["HRMS_MYSQL_HOST"],
+            "port": int(os.environ.get("HRMS_MYSQL_PORT") or 3306),
+            "user": os.environ["HRMS_MYSQL_USER"],
+            "password": os.environ.get("HRMS_MYSQL_PASSWORD") or "",
+            "database": "mytfs",
+        }
+    candidates = []
+    if os.environ.get("HRMS_ENV_FILE"):
+        candidates.append(Path(os.environ["HRMS_ENV_FILE"]))
+    candidates.extend(HRMS_ENV_CANDIDATES)
+    for path in candidates:
+        values = read_env_file(path)
+        user = values.get("DB_USERNAME") or ""
+        if user:
+            return {
+                "host": values.get("DB_HOST") or "127.0.0.1",
+                "port": int(values.get("DB_PORT") or 3306),
+                "user": user,
+                "password": values.get("DB_PASSWORD") or "",
+                "database": "mytfs",
+            }
+    return None
+
+
+def hrms_connect():
+    settings = hrms_db_settings()
+    if not settings:
+        raise RuntimeError("HRMS database settings were not found.")
+    import pymysql
+
+    hosts = [settings["host"]]
+    if settings["host"] == "localhost" and "127.0.0.1" not in hosts:
+        hosts.append("127.0.0.1")
+    last_error = None
+    for host in hosts:
+        try:
+            return pymysql.connect(
+                host=host,
+                port=settings["port"],
+                user=settings["user"],
+                password=settings["password"],
+                database=settings["database"],
+                charset="utf8mb4",
+                cursorclass=pymysql.cursors.DictCursor,
+                autocommit=True,
+                connect_timeout=5,
+            )
+        except pymysql.err.OperationalError as error:
+            last_error = error
+    raise last_error
+
+
+def list_staff():
+    conn = hrms_connect()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT u.user_id, u.user_name, LOWER(TRIM(r.role_name)) AS role_name
+                FROM mytfs.tfs_user u
+                JOIN mytfs.user_role r ON r.role_id = u.role_id
+                WHERE u.is_active = 1
+                  AND u.is_delete = 1
+                  AND LOWER(TRIM(r.role_name)) IN ('agent', 'assistant manager')
+                  AND u.user_name IS NOT NULL
+                  AND TRIM(u.user_name) <> ''
+                ORDER BY u.user_name
+                """
+            )
+            rows = cursor.fetchall()
+    finally:
+        conn.close()
+    people = []
+    for row in rows:
+        name = re.sub(r"\s+", " ", str(row["user_name"])).strip()
+        if not name:
+            continue
+        people.append({"id": int(row["user_id"]), "name": name, "role": row["role_name"] or ""})
+    return people
+
+
+def chosen_person(person_id):
+    try:
+        wanted = int(person_id)
+    except (TypeError, ValueError):
+        return None
+    for person in list_staff():
+        if person["id"] == wanted:
+            return person
+    return None
 
 
 class QueryResult:
@@ -640,9 +751,15 @@ def copy_local_file_into_mysql(conn):
 
 def ensure_agent_column(conn):
     if conn.mysql:
-        names = {row["Field"] for row in conn.execute("SHOW COLUMNS FROM creators")}
-        if "agent_name" not in names:
-            conn.execute("ALTER TABLE creators ADD COLUMN agent_name VARCHAR(80) NULL")
+        columns = {row["Field"]: row for row in conn.execute("SHOW COLUMNS FROM creators")}
+        if "agent_name" not in columns:
+            conn.execute("ALTER TABLE creators ADD COLUMN agent_name VARCHAR(160) NULL")
+            return
+        kind = str(columns["agent_name"].get("Type") or "").lower()
+        if kind.startswith("varchar("):
+            size = int(kind[8:].split(")", 1)[0])
+            if size < 160:
+                conn.execute("ALTER TABLE creators MODIFY agent_name VARCHAR(160) NULL")
         return
     names = {row["name"] for row in conn.execute("PRAGMA table_info(creators)")}
     if "agent_name" not in names:
@@ -1806,7 +1923,7 @@ def remember_new_creators(conn, report, source_name, default_agent):
     report["saved"] = saved
 
 
-def settle_record(conn, record, source_name):
+def settle_record(conn, record, source_name, agent_name=""):
     parsed = names_for(record)
     original = cell_str(record.get("input") or record.get("handle") or record.get("url"))
     country = cell_str(record.get("country"))
@@ -1856,7 +1973,7 @@ def settle_record(conn, record, source_name):
         "client": "",
         "notes": "",
         "link_status": "ok",
-        "agent_name": "",
+        "agent_name": agent_name,
     }
     try:
         insert_creator(conn, result, source_name, today_stamp(), now_stamp())
@@ -1879,6 +1996,7 @@ def settle_record(conn, record, source_name):
         "handle": result["handle"],
         "profile_url": profile_url,
         "country": country,
+        "agent_name": agent_name,
     }
 
 
@@ -1891,9 +2009,28 @@ def check_one():
     return jsonify(row)
 
 
+@app.get("/api/people")
+def people():
+    try:
+        rows = list_staff()
+    except Exception:
+        traceback.print_exc()
+        return jsonify(error="The name list could not be loaded."), 503
+    return jsonify(people=rows)
+
+
 @app.post("/api/check-list")
 def check_list():
     warnings = []
+    payload = request.get_json(silent=True) or {}
+    person_id = request.form.get("person_id") if request.files.get("file") else payload.get("person_id")
+    try:
+        person = chosen_person(person_id)
+    except Exception:
+        traceback.print_exc()
+        return jsonify(error="The name list could not be loaded."), 503
+    if not person:
+        return jsonify(error="Select your name."), 400
     if request.files.get("file"):
         upload = request.files["file"]
         filename = secure_filename(upload.filename or "upload.xlsx") or "upload.xlsx"
@@ -1906,13 +2043,12 @@ def check_list():
             return jsonify(error=str(improper_file("The file could not be opened."))), 400
         source_name = filename
     else:
-        payload = request.get_json(silent=True) or {}
         records = parse_freeform(payload.get("text") or "")
         source_name = "Checked from a list"
     if not records:
         return jsonify(error="Paste a handle, an @name, or a profile link."), 400
     with db(write=True) as conn:
-        rows = [settle_record(conn, record, source_name) for record in records]
+        rows = [settle_record(conn, record, source_name, person["name"]) for record in records]
     added = sum(row["status"] == "added" for row in rows)
     exists = sum(row["status"] == "exists" for row in rows)
     return jsonify(rows=rows, added=added, exists=exists, warnings=warnings)
