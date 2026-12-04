@@ -64,7 +64,7 @@ textarea::placeholder { color: #a3988c; font-weight: 600; }
   justify-content: center;
 }
 
-button, .file {
+button, .file, a.export-link {
   border: 0;
   border-radius: 12px;
   background: #1b3a34;
@@ -76,6 +76,7 @@ button, .file {
 }
 
 .file { display: inline-flex; align-items: center; background: #8a5a12; }
+a.export-link { display: inline-flex; align-items: center; text-decoration: none; background: #8a5a12; }
 .file input { display: none; }
 button:disabled, .file.busy { opacity: 0.6; cursor: wait; }
 

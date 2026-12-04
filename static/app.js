@@ -8,7 +8,6 @@ const unique = document.querySelector("#unique");
 const rows = document.querySelector("#rows");
 const copyAllButton = document.querySelector("#copy-all");
 const copyUrlsButton = document.querySelector("#copy-urls");
-const exportFileButton = document.querySelector("#export-file");
 const pager = document.querySelector("#pager");
 const pageLabel = document.querySelector("#page-label");
 const pagePrev = document.querySelector("#page-prev");
@@ -141,26 +140,6 @@ function copyText(payload) {
   return copied;
 }
 
-function csvCell(value) {
-  return `"${String(value ?? "").replace(/"/g, "\"\"")}"`;
-}
-
-function exportFile() {
-  if (!reportRows.length) return;
-  const lines = [["Creator Handle", "Creator Profile URL", "Added by"].map(csvCell).join(",")];
-  for (const row of reportRows) {
-    lines.push([creatorName(row), profileUrl(row), row.agent_name || ""].map(csvCell).join(","));
-  }
-  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "new-creators.csv";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(link.href);
-}
-
 function copyUnique(kind, button, label) {
   const payload = uniqueLines(kind).join("\r\n");
   if (!payload) return;
@@ -235,10 +214,6 @@ copyAllButton.addEventListener("click", () => {
 
 copyUrlsButton.addEventListener("click", () => {
   copyUnique("urls", copyUrlsButton, "Copy URLs");
-});
-
-exportFileButton.addEventListener("click", () => {
-  exportFile();
 });
 
 pagePrev.addEventListener("click", () => {

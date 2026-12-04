@@ -265,7 +265,7 @@ def require_login():
         return None
     if request.path == "/api/me":
         return None
-    if request.path in {"/api/login", "/api/setup", "/api/check-one", "/api/check-list", "/api/people", "/api/template.xlsx"}:
+    if request.path in {"/api/login", "/api/setup", "/api/check-one", "/api/check-list", "/api/people", "/api/template.xlsx", "/api/master.xlsx"}:
         return None
     if not accounts_ready():
         return jsonify(error="Choose the admin and agent passwords first."), 403
@@ -1577,6 +1577,45 @@ def load_creator(conn, creator_id):
 @app.get("/")
 def home():
     return render_template("index.html")
+
+
+def master_workbook(rows):
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "Creators"
+    headers = ["Instagram Handle", "Instagram Profile URL", "Country", "Added by", "Date"]
+    style_header(sheet, headers)
+    for index, row in enumerate(rows, start=2):
+        keys = row.keys()
+        username = row["username"]
+        handle = row["handle_display"] if "handle_display" in keys and row["handle_display"] else username
+        profile = row["profile_url"] or canonical_profile_url(username)
+        country = (row["country_raw"] if "country_raw" in keys else "") or ""
+        added_by = (row["agent_name"] if "agent_name" in keys else "") or ""
+        seen = (row["first_seen"] or "")[:10]
+        for column, value in enumerate([handle, profile, country, added_by, seen], start=1):
+            sheet.cell(index, column, value)
+    for index, width in enumerate([28, 46, 22, 24, 16], start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    last_row = max(sheet.max_row, 1)
+    sheet.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{last_row}"
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    return buffer
+
+
+@app.get("/api/master.xlsx")
+def download_master():
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM creators ORDER BY first_seen ASC, username ASC")
+        workbook = master_workbook(rows)
+    return send_file(
+        workbook,
+        as_attachment=True,
+        download_name=f"creator-master-{today_stamp()}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @app.get("/api/template.xlsx")

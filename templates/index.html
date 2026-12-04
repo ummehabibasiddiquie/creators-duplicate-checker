@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Creator Duplicate checker</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=27">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=28">
 </head>
 <body>
   <main>
@@ -23,6 +23,7 @@
       </label>
       <div class="actions">
         <button type="submit" id="check-button">Check now</button>
+        <a class="export-link" href="/api/master.xlsx">Export file</a>
       </div>
     </form>
     <section id="result" hidden>
@@ -31,7 +32,6 @@
         <div class="unique-actions">
           <button type="button" id="copy-all">Copy all</button>
           <button type="button" id="copy-urls">Copy URLs</button>
-          <button type="button" id="export-file">Export file</button>
         </div>
         <table id="url-table">
           <thead>
@@ -51,6 +51,6 @@
       </div>
     </section>
   </main>
-  <script src="{{ url_for('static', filename='app.js') }}?v=27"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=28"></script>
 </body>
 </html>
